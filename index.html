@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spine 角色預覽</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-player@4.2/dist/spine-player.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@esotericsoftware/spine-player@4.2/dist/iife/spine-player.min.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; background: #24242c; color: #ddd; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 10px; background: #1b1b22; }
+  select, button { font-size: 14px; padding: 6px 10px; border-radius: 6px; border: 1px solid #555; background: #33333d; color: #eee; cursor: pointer; }
+  button.on { background: #6b4fd8; border-color: #8a72ff; }
+  #status { margin-left: auto; font-size: 12px; color: #999; }
+  #stage { position: relative; width: 100%; height: calc(100% - 52px); }
+  #player { position: absolute; inset: 0; }
+  #msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #888; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <select id="char" aria-label="角色"></select>
+  <button data-anim="idle" data-track="0" class="on">待機</button>
+  <button data-anim="blink" data-track="1" class="on">眨眼</button>
+  <button data-anim="talk" data-track="2">說話</button>
+  <button data-anim="look_left" data-track="3" data-once="1">看左</button>
+  <button data-anim="look_right" data-track="3" data-once="1">看右</button>
+  <button id="zoom">放大頭部</button>
+  <span id="status"></span>
+</div>
+<div id="stage"><div id="msg">載入中…</div><div id="player"></div></div>
+<script>
+const qs = new URLSearchParams(location.search);
+let P = null;
+
+function go(params) { for (const [k, v] of Object.entries(params)) qs.set(k, v); location.search = qs.toString(); }
+
+async function start() {
+  const list = await (await fetch("characters.json", { cache: "no-store" })).json();
+  const sel = document.getElementById("char");
+  for (const c of list) sel.add(new Option(c.label, c.id));
+  const cur = list.find(c => c.id === qs.get("char")) || list[0];
+  const msg = document.getElementById("msg");
+  if (!cur) { msg.textContent = "還沒有角色"; return; }
+  sel.value = cur.id;
+  sel.onchange = () => go({ char: sel.value });
+  document.title = `${cur.label} · Spine 角色預覽`;
+
+  const head = qs.get("head") === "1";
+  const zoom = document.getElementById("zoom");
+  zoom.textContent = head ? "看全身" : "放大頭部";
+  zoom.onclick = () => go({ head: head ? "0" : "1" });
+
+  new spine.SpinePlayer("player", {
+    jsonUrl: cur.json,
+    atlasUrl: cur.atlas,
+    animation: "idle",
+    premultipliedAlpha: true,
+    backgroundColor: "#24242cff",
+    showControls: false,
+    viewport: head && cur.headViewport ? Object.assign({ padLeft: 0, padRight: 0, padTop: 0, padBottom: 0 }, cur.headViewport) : undefined,
+    success: (player) => {
+      P = player;
+      msg.remove();
+      const names = player.skeleton.data.animations.map(a => a.name);
+      if (names.includes("blink")) player.animationState.setAnimation(1, "blink", true);
+      document.querySelectorAll("button[data-anim]").forEach(b => { b.disabled = !names.includes(b.dataset.anim); });
+      const sd = player.skeleton.data;
+      document.getElementById("status").textContent = `${sd.bones.length} 骨頭・${sd.slots.length} 插槽・${sd.physicsConstraints.length} 物理`;
+    },
+    error: (player, m) => { msg.textContent = "載入失敗：" + m; }
+  });
+
+  document.querySelectorAll("button[data-anim]").forEach(btn => {
+    btn.onclick = () => {
+      if (!P) return;
+      const track = +btn.dataset.track;
+      if (btn.dataset.once) { P.animationState.setAnimation(track, btn.dataset.anim, false); return; }
+      if (btn.classList.toggle("on")) P.animationState.setAnimation(track, btn.dataset.anim, true);
+      else P.animationState.setEmptyAnimation(track, 0.2);
+    };
+  });
+}
+start();
+</script>
+</body>
+</html>

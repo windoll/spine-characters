@@ -1,0 +1,14 @@
+[
+    {
+        "id":  "kitsune_tails",
+        "label":  "九尾狐",
+        "json":  "characters/kitsune_tails/kitsune.json",
+        "atlas":  "characters/kitsune_tails/kitsune.atlas.txt",
+        "headViewport":  {
+                             "x":  -193.3,
+                             "y":  632.63,
+                             "width":  393.6,
+                             "height":  354.24
+                         }
+    }
+]
