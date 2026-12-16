@@ -27,6 +27,7 @@
   <button data-anim="look_left" data-track="3" data-once="1">看左</button>
   <button data-anim="look_right" data-track="3" data-once="1">看右</button>
   <button id="zoom">放大頭部</button>
+  <button id="export" title="下載這個角色的 Spine 4.2 檔案（.json、.atlas.txt、.png），打包成 zip">匯出 Spine</button>
   <span id="status"></span>
 </div>
 <div id="stage"><div id="msg">載入中…</div><div id="player"></div></div>
@@ -51,6 +52,7 @@ async function start() {
   const zoom = document.getElementById("zoom");
   zoom.textContent = head ? "看全身" : "放大頭部";
   zoom.onclick = () => go({ head: head ? "0" : "1" });
+  document.getElementById("export").onclick = (e) => exportSpine(cur, e.currentTarget);
 
   new spine.SpinePlayer("player", {
     jsonUrl: cur.json,
@@ -82,6 +84,61 @@ async function start() {
     };
   });
 }
+// ---- 匯出：把目前角色的 Spine 檔案（json、atlas、貼圖）打包成 zip 下載
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement("script");
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error("無法載入 " + src));
+    document.head.appendChild(s);
+  });
+}
+
+async function exportSpine(cur, btn) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    btn.textContent = "打包中…";
+    if (!window.JSZip) await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+    const get = async (url, type) => {
+      const r = await fetch(url, { cache: "no-cache" });
+      if (!r.ok) throw new Error(`${url}（${r.status}）`);
+      return type === "text" ? r.text() : r.blob();
+    };
+    const dir = cur.atlas.slice(0, cur.atlas.lastIndexOf("/") + 1);
+    const name = (p) => p.slice(p.lastIndexOf("/") + 1);
+    const atlas = await get(cur.atlas, "text");
+    // atlas 裡每一頁貼圖的檔名（4.x 格式：每頁第一行就是圖片檔名）
+    const pages = [...new Set(atlas.split(/\r?\n/).map(l => l.trim()).filter(l => /\.(png|jpg|webp)$/i.test(l)))];
+    const zip = new JSZip();
+    const folder = zip.folder(cur.id);
+    folder.file(name(cur.json), await get(cur.json, "blob"));
+    folder.file(name(cur.atlas), atlas);
+    for (const pg of pages) folder.file(pg, await get(dir + pg, "blob"));
+    const anims = P ? P.skeleton.data.animations.map(a => a.name).join("、") : "";
+    folder.file("說明.txt", [
+      `角色：${cur.label}（${cur.id}）`,
+      "格式：Spine 4.2 JSON，貼圖為 premultiplied alpha（PMA）",
+      anims ? `動畫：${anims}` : "",
+      "",
+      "Unity（spine-unity 4.2）：整個資料夾拖進 Assets 就會自動建立 SkeletonData；",
+      "  材質用 Spine/Skeleton，Straight Alpha Texture 不要勾（貼圖是 PMA）。",
+      "網頁（spine-player / spine-webgl 4.2）：jsonUrl 指向 .json、atlasUrl 指向 .atlas.txt，premultipliedAlpha: true。",
+      "Spine 編輯器：先用 Texture Unpacker 把 .atlas.txt 拆回個別圖片，再用 Import Data 匯入 .json（圖片資料夾指向拆出來的圖）。",
+    ].filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\r\n"));
+    const blob = await zip.generateAsync({ type: "blob" }, m => { btn.textContent = `打包中 ${Math.round(m.percent)}%`; });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${cur.id}_spine4.2.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (err) {
+    alert("匯出失敗：" + err.message);
+  } finally {
+    btn.textContent = label;
+    btn.disabled = false;
+  }
+}
+
 start();
 </script>
 </body>
