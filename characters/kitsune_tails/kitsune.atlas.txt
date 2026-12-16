@@ -11,19 +11,19 @@ bounds:1122,0,784,694
 body_base
 bounds:0,702,780,693
 back_hair_l
-bounds:782,702,420,634
+bounds:782,702,422,650
 tail_ur
-bounds:1204,702,473,620
+bounds:1206,702,473,618
 front_hair
 bounds:0,1397,388,532
 top_2
 bounds:390,1397,518,507
 tail_mr
-bounds:1679,702,326,463
+bounds:1681,702,342,474
 tail_lr
-bounds:910,1397,396,456
+bounds:910,1397,396,450
 back_hair_r
-bounds:1308,1397,307,452
+bounds:1308,1397,307,434
 back_hair_base
 bounds:1908,0,94,307
 tail_ll
@@ -69,7 +69,7 @@ bounds:1489,1931,45,34
 lash_closed_l
 bounds:1536,1931,85,31
 lash_lower_r
-bounds:2007,702,15,24
+bounds:2025,702,15,24
 lash_lower_l
 bounds:1623,1931,65,21
 
