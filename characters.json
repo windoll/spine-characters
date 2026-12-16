@@ -10,5 +10,17 @@
                              "width":  393.6,
                              "height":  444.61
                          }
+    },
+    {
+        "id":  "pink_twintail",
+        "label":  "粉紅雙馬尾",
+        "json":  "characters/pink_twintail/pink_twintail.json",
+        "atlas":  "characters/pink_twintail/pink_twintail.atlas.txt",
+        "headViewport":  {
+                             "x":  36.25,
+                             "y":  586.0,
+                             "width":  270.0,
+                             "height":  243.0
+                         }
     }
 ]

@@ -1,0 +1,17 @@
+{
+  "name": "pink_twintail",
+  "spine": "4.2",
+  "animations": [
+    "idle",
+    "blink",
+    "talk",
+    "look_left",
+    "look_right"
+  ],
+  "headViewport": {
+    "x": 36.25,
+    "y": 586.0,
+    "width": 270.0,
+    "height": 243.0
+  }
+}
