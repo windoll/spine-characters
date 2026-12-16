@@ -9,9 +9,9 @@ bounds:1026,0,634,700
 arm
 bounds:0,1030,784,694
 body_base
-bounds:786,1030,781,693
+bounds:786,1030,780,693
 back_hair_l
-bounds:1569,1030,409,634
+bounds:1568,1030,409,634
 front_hair
 bounds:1662,0,368,532
 back_hair_base
@@ -27,7 +27,7 @@ bounds:496,1726,134,141
 neck
 bounds:632,1726,98,126
 earring_l
-bounds:1980,1030,46,146
+bounds:1979,1030,46,146
 blush
 bounds:732,1726,282,106
 nose
@@ -57,7 +57,7 @@ bounds:1808,1726,54,43
 lash_upper_l
 bounds:1864,1726,125,39
 lash_lower_r
-bounds:2028,1030,15,24
+bounds:2027,1030,15,24
 
 kitsune_2.png
 size:2048,512
