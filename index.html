@@ -15,6 +15,12 @@
   body { display: flex; flex-direction: column; height: 100dvh; }
   #stage { position: relative; width: 100%; flex: 1; min-height: 0; }
   #player { position: absolute; inset: 0; }
+  #player canvas { touch-action: none; cursor: grab; }
+  #player canvas:active { cursor: grabbing; }
+  #zoomui { position: absolute; right: 12px; bottom: 12px; z-index: 2; display: flex; gap: 6px; align-items: center; }
+  #zoomui button { width: 40px; height: 40px; padding: 0; font-size: 20px; line-height: 1; }
+  #zoomui #zreset { width: auto; padding: 0 10px; font-size: 13px; }
+  #zhint { position: absolute; left: 12px; bottom: 12px; z-index: 2; font-size: 12px; color: #777; pointer-events: none; }
   #msg { position: absolute; inset: 0; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: center; color: #888; }
 </style>
 </head>
@@ -30,7 +36,11 @@
   <button id="export" title="下載這個角色的 Spine 4.2 檔案（.json、.atlas.txt、.png），打包成 zip">匯出 Spine</button>
   <span id="status"></span>
 </div>
-<div id="stage"><div id="msg">載入中…</div><div id="player"></div></div>
+<div id="stage"><div id="msg">載入中…</div><div id="player"></div>
+  <div id="zoomui"><span id="zlevel" style="font-size:12px;color:#999;min-width:44px;text-align:right">100%</span>
+    <button id="zout" title="縮小">－</button><button id="zin" title="放大">＋</button><button id="zreset" title="回到原本大小">重置</button></div>
+  <div id="zhint">滾輪／雙指縮放・拖曳移動</div>
+</div>
 <script>
 const qs = new URLSearchParams(location.search);
 let P = null;
@@ -68,6 +78,7 @@ async function start() {
       const names = player.skeleton.data.animations.map(a => a.name);
       if (names.includes("blink")) player.animationState.setAnimation(1, "blink", true);
       document.querySelectorAll("button[data-anim]").forEach(b => { b.disabled = !names.includes(b.dataset.anim); });
+      setupZoom(player);
       const sd = player.skeleton.data;
       document.getElementById("status").textContent = `${sd.bones.length} 骨頭・${sd.slots.length} 插槽・${sd.physicsConstraints.length} 物理`;
     },
@@ -84,6 +95,70 @@ async function start() {
     };
   });
 }
+// ---- 放大縮小、拖曳移動：改 spine-player 的 viewport（世界座標的可視範圍）
+function setupZoom(player) {
+  const canvas = player.canvas;
+  const anim = () => (player.animationState.getCurrent(0) || {}).animation || player.skeleton.data.animations[0];
+  let base = null, v = null;                                     // 一開始的可視範圍（第一次操作時才讀，播放器那時才算好）
+  const init = () => {
+    if (base && isFinite(base.width)) return;
+    const c = player.currentViewport;
+    base = { x: c.x, y: c.y, width: c.width, height: c.height };
+    v = Object.assign({}, base);
+  };
+  const apply = () => {
+    player.config.viewport = { x: v.x, y: v.y, width: v.width, height: v.height,
+      padLeft: 0, padRight: 0, padTop: 0, padBottom: 0, transitionTime: 0, animations: {} };
+    player.setViewport(anim().name);
+    document.getElementById("zlevel").textContent = Math.round(base.width / v.width * 100) + "%";
+  };
+  // 畫面像素 → 世界座標（viewport 等比例置中顯示）
+  const toWorld = (cx, cy) => {
+    const r = canvas.getBoundingClientRect();
+    const s = Math.min(r.width / v.width, r.height / v.height);
+    const ox = (r.width - v.width * s) / 2, oy = (r.height - v.height * s) / 2;
+    return { x: v.x + (cx - r.left - ox) / s, y: v.y + v.height - (cy - r.top - oy) / s, s };
+  };
+  const zoomAt = (f, cx, cy) => {
+    init();
+    const lim = base.width / v.width * f;
+    if (lim < 0.5 || lim > 12) return;
+    const r = canvas.getBoundingClientRect();
+    if (cx === undefined) { cx = r.left + r.width / 2; cy = r.top + r.height / 2; }
+    const w = toWorld(cx, cy);
+    v = { x: w.x - (w.x - v.x) / f, y: w.y - (w.y - v.y) / f, width: v.width / f, height: v.height / f };
+    apply();
+  };
+  canvas.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY); }, { passive: false });
+  const pts = new Map();
+  let last = null;
+  canvas.addEventListener("pointerdown", e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); last = null; });
+  const up = e => { pts.delete(e.pointerId); last = null; };
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+  canvas.addEventListener("pointermove", e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...pts.values()];
+    if (p.length === 1) {                       // 一指／滑鼠：拖曳移動
+      if (last) {
+        init();
+        const s = toWorld(0, 0).s;
+        v.x -= (p[0].x - last.x) / s; v.y += (p[0].y - last.y) / s; apply();
+      }
+      last = { x: p[0].x, y: p[0].y };
+    } else if (p.length === 2) {                // 兩指：捏合縮放
+      const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      const c = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+      if (last && last.d) zoomAt(d / last.d, c.x, c.y);
+      last = { d };
+    }
+  });
+  document.getElementById("zin").onclick = () => zoomAt(1.4);
+  document.getElementById("zout").onclick = () => zoomAt(1 / 1.4);
+  document.getElementById("zreset").onclick = () => { init(); v = { x: base.x, y: base.y, width: base.width, height: base.height }; apply(); };
+}
+
 // ---- 匯出：把目前角色的 Spine 檔案（json、atlas、貼圖）打包成 zip 下載
 function loadScript(src) {
   return new Promise((ok, fail) => {
