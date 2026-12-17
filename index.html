@@ -32,6 +32,9 @@
   <button data-anim="talk" data-track="2">說話</button>
   <button data-anim="look_left" data-track="3" data-once="1">看左</button>
   <button data-anim="look_right" data-track="3" data-once="1">看右</button>
+  <button data-anim="idle1" data-track="0" data-game="loop" class="on">idle1 待機</button>
+  <button data-anim="idle2" data-track="0" data-game="once">idle2 左右看</button>
+  <button data-anim="touch" data-track="0" data-game="once">touch 點擊反應</button>
   <button id="zoom">放大頭部</button>
   <button id="export" title="下載這個角色的 Spine 4.2 檔案（.json、.atlas.txt、.png），打包成 zip">匯出 Spine</button>
   <span id="status"></span>
@@ -67,7 +70,6 @@ async function start() {
   new spine.SpinePlayer("player", {
     jsonUrl: cur.json,
     atlasUrl: cur.atlas,
-    animation: "idle",
     premultipliedAlpha: true,
     backgroundColor: "#24242cff",
     showControls: false,
@@ -76,8 +78,15 @@ async function start() {
       P = player;
       msg.remove();
       const names = player.skeleton.data.animations.map(a => a.name);
-      if (names.includes("blink")) player.animationState.setAnimation(1, "blink", true);
-      document.querySelectorAll("button[data-anim]").forEach(b => { b.disabled = !names.includes(b.dataset.anim); });
+      // 遊戲版（idle1／idle2／touch）只用第 0 軌，和遊戲裡播放的方式相同
+      const game = names.includes("idle1") && !names.includes("idle");
+      player.animationState.setAnimation(0, game ? "idle1" : (names.includes("idle") ? "idle" : names[0]), true);
+      if (!game && names.includes("blink")) player.animationState.setAnimation(1, "blink", true);
+      document.querySelectorAll("button[data-anim]").forEach(b => {
+        const isGame = !!b.dataset.game;
+        b.hidden = isGame !== game;
+        b.disabled = !names.includes(b.dataset.anim);
+      });
       setupZoom(player);
       const sd = player.skeleton.data;
       document.getElementById("status").textContent = `${sd.bones.length} 骨頭・${sd.slots.length} 插槽・${sd.physicsConstraints.length} 物理`;
@@ -89,6 +98,17 @@ async function start() {
     btn.onclick = () => {
       if (!P) return;
       const track = +btn.dataset.track;
+      if (btn.dataset.game) {          // 遊戲的播法：idle2、touch 播一次後回到 idle1
+        document.querySelectorAll("button[data-game]").forEach(b => b.classList.toggle("on", b === btn));
+        P.animationState.setAnimation(0, btn.dataset.anim, btn.dataset.game === "loop");
+        if (btn.dataset.game === "once") {
+          P.animationState.addAnimation(0, "idle1", true, 0);
+          const idleBtn = document.querySelector('button[data-anim="idle1"]');
+          setTimeout(() => { if (btn.classList.contains("on")) { btn.classList.remove("on"); idleBtn.classList.add("on"); } },
+            P.skeleton.data.findAnimation(btn.dataset.anim).duration * 1000);
+        }
+        return;
+      }
       if (btn.dataset.once) { P.animationState.setAnimation(track, btn.dataset.anim, false); return; }
       if (btn.classList.toggle("on")) P.animationState.setAnimation(track, btn.dataset.anim, true);
       else P.animationState.setEmptyAnimation(track, 0.2);

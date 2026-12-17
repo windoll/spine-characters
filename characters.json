@@ -12,10 +12,34 @@
                          }
     },
     {
+        "id":  "kitsune_tails_game",
+        "label":  "九尾狐（遊戲版）",
+        "json":  "characters/kitsune_tails_game/kitsune.json",
+        "atlas":  "characters/kitsune_tails_game/kitsune.atlas.txt",
+        "headViewport":  {
+                             "x":  -193.3,
+                             "y":  632.63,
+                             "width":  393.6,
+                             "height":  444.61
+                         }
+    },
+    {
         "id":  "pink_twintail",
         "label":  "粉紅雙馬尾",
         "json":  "characters/pink_twintail/pink_twintail.json",
         "atlas":  "characters/pink_twintail/pink_twintail.atlas.txt",
+        "headViewport":  {
+                             "x":  36.25,
+                             "y":  586.0,
+                             "width":  270.0,
+                             "height":  243.0
+                         }
+    },
+    {
+        "id":  "pink_twintail_game",
+        "label":  "粉紅雙馬尾（遊戲版）",
+        "json":  "characters/pink_twintail_game/pink_twintail.json",
+        "atlas":  "characters/pink_twintail_game/pink_twintail.atlas.txt",
         "headViewport":  {
                              "x":  36.25,
                              "y":  586.0,
