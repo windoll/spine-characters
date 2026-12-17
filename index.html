@@ -21,6 +21,10 @@
   #zoomui button { width: 40px; height: 40px; padding: 0; font-size: 20px; line-height: 1; }
   #zoomui #zreset { width: auto; padding: 0 10px; font-size: 13px; }
   #zhint { position: absolute; left: 12px; bottom: 12px; z-index: 2; font-size: 12px; color: #777; pointer-events: none; }
+  #drop { position: absolute; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; background: rgba(107,79,216,.25); border: 3px dashed #8a72ff; font-size: 20px; color: #fff; pointer-events: none; }
+  #stage.dragging #drop { display: flex; }
+  #imp-opts { display: none; gap: 6px; align-items: center; font-size: 13px; }
+  #imp-opts.show { display: inline-flex; }
   #msg { position: absolute; inset: 0; z-index: 1; pointer-events: none; display: flex; align-items: center; justify-content: center; color: #888; }
 </style>
 </head>
@@ -35,11 +39,14 @@
   <button data-anim="idle1" data-track="0" data-game="loop" class="on">idle1 待機</button>
   <button data-anim="idle2" data-track="0" data-game="once">idle2 左右看</button>
   <button data-anim="touch" data-track="0" data-game="once">touch 點擊反應</button>
+  <span id="imp-opts"><label><input type="checkbox" id="imp-loop" checked> 循環</label><select id="imp-skin" hidden></select></span>
   <button id="zoom">放大頭部</button>
   <button id="export" title="下載這個角色的 Spine 4.2 檔案（.json、.atlas.txt、.png），打包成 zip">匯出 Spine</button>
+  <button id="import" title="開啟自己的 Spine 檔案預覽（.json 或 .skel／.skel.bytes、.atlas／.atlas.txt、貼圖，或整包 zip、資料夾）。只在你的瀏覽器裡讀取，不會上傳">匯入</button>
+  <input type="file" id="impfile" multiple hidden accept=".json,.skel,.bytes,.atlas,.txt,.png,.jpg,.jpeg,.webp,.zip">
   <span id="status"></span>
 </div>
-<div id="stage"><div id="msg">載入中…</div><div id="player"></div>
+<div id="stage"><div id="drop">放開以匯入 Spine 檔案（只在本機讀取，不會上傳）</div><div id="msg">載入中…</div><div id="player"></div>
   <div id="zoomui"><span id="zlevel" style="font-size:12px;color:#999;min-width:44px;text-align:right">100%</span>
     <button id="zout" title="縮小">－</button><button id="zin" title="放大">＋</button><button id="zreset" title="回到原本大小">重置</button></div>
   <div id="zhint">滾輪／雙指縮放・拖曳移動</div>
@@ -58,7 +65,7 @@ async function start() {
   const msg = document.getElementById("msg");
   if (!cur) { msg.textContent = "還沒有角色"; return; }
   sel.value = cur.id;
-  sel.onchange = () => go({ char: sel.value });
+  sel.onchange = () => { if (sel.value !== "__import") go({ char: sel.value }); };
   document.title = `${cur.label} · Spine 角色預覽`;
 
   const head = qs.get("head") === "1";
@@ -233,6 +240,154 @@ async function exportSpine(cur, btn) {
     btn.disabled = false;
   }
 }
+
+// ---- 匯入：在瀏覽器裡直接開自己的 Spine 檔（只在本機讀取，不會上傳）
+// 動畫、skin、PMA 都照匯入檔案本身的內容，不套用本站角色的按鈕
+const IMG = /\.(png|jpe?g|webp)$/i;
+async function collectFiles(list) {                 // File 陣列 → { 檔名: Blob }，zip 會解開
+  const out = {};
+  for (const f of list) {
+    const n = f.name.slice(f.name.lastIndexOf("/") + 1);
+    if (/\.zip$/i.test(n)) {
+      if (!window.JSZip) await loadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+      const z = await JSZip.loadAsync(f);
+      for (const e of Object.values(z.files)) if (!e.dir) out[e.name.slice(e.name.lastIndexOf("/") + 1)] = await e.async("blob");
+    } else out[n] = f;
+  }
+  return out;
+}
+async function readDrop(dt) {                        // 拖進來的檔案和資料夾（含子資料夾）
+  const files = [];
+  const walk = (entry) => new Promise(ok => {
+    if (entry.isFile) entry.file(f => { files.push(f); ok(); }, () => ok());
+    else if (entry.isDirectory) {
+      const r = entry.createReader(), all = [];
+      const more = () => r.readEntries(async es => { if (!es.length) { for (const e of all) await walk(e); ok(); } else { all.push(...es); more(); } }, () => ok());
+      more();
+    } else ok();
+  });
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (entries.length) { for (const e of entries) await walk(e); return files; }
+  return [...dt.files];
+}
+const toDataURI = (blob, mime) => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(mime ? new Blob([blob], { type: mime }) : blob); });
+
+function skelVersion(name, buf) {                    // 讀出 Spine 版本（json 的 skeleton.spine；二進位檔頭的版本字串）
+  try {
+    if (/\.json$/i.test(name)) return (JSON.parse(new TextDecoder().decode(buf)).skeleton || {}).spine || "";
+    const b = new Uint8Array(buf); let i = 8, n = 0, s = 0, c;
+    do { c = b[i++]; n |= (c & 127) << s; s += 7; } while (c & 128);
+    return n > 1 ? new TextDecoder().decode(b.slice(i, i + n - 1)) : "";
+  } catch (e) { return ""; }
+}
+
+async function importSpine(fileList) {
+  const msgEl = () => document.getElementById("msg") || (() => { const m = document.createElement("div"); m.id = "msg"; document.getElementById("stage").appendChild(m); return m; })();
+  try {
+    const files = await collectFiles(fileList);
+    const names = Object.keys(files);
+    const isSkel = n => /\.(skel|skel\.bytes)$/i.test(n) || (/\.json$/i.test(n) && !/\.viewer\.json$/i.test(n));
+    const atlasName = names.find(n => /\.atlas(\.txt)?$/i.test(n));
+    let skels = names.filter(isSkel);
+    // 有多個時，優先選和圖集同名的
+    const stem = n => n.replace(/\.(skel\.bytes|skel|json|atlas\.txt|atlas)$/i, "");
+    if (atlasName && skels.length > 1) skels.sort((a, b) => (stem(b) === stem(atlasName)) - (stem(a) === stem(atlasName)));
+    const skelName = skels[0];
+    if (!skelName || !atlasName) throw new Error("需要骨架檔（.json 或 .skel／.skel.bytes）和圖集（.atlas 或 .atlas.txt）");
+    const atlasText = await files[atlasName].text();
+    const pages = atlasText.replace(/\r/g, "").split(/\n\s*\n/).map(b => b.trim().split("\n")[0].trim()).filter(l => IMG.test(l));
+    const missing = pages.filter(p => !files[p]);
+    if (missing.length) throw new Error("缺少圖集指定的貼圖：" + missing.join("、"));
+    const buf = await files[skelName].arrayBuffer();
+    const ver = skelVersion(skelName, buf);
+    if (ver && !ver.startsWith("4.2")) throw new Error(`這個骨架是 Spine ${ver}，網頁播放器只能讀 4.2`);
+    const pma = /^\s*pma\s*:\s*true/im.test(atlasText);
+
+    const raw = {};
+    raw[skelName] = await toDataURI(files[skelName], /\.json$/i.test(skelName) ? "application/json" : "application/octet-stream");
+    raw[atlasName] = await toDataURI(files[atlasName], "text/plain");
+    for (const p of pages) raw[p] = await toDataURI(files[p]);
+
+    // 換掉目前的播放器
+    if (P) { try { P.dispose(); } catch (e) {} P = null; }
+    const host = document.getElementById("player"); host.innerHTML = "";
+    msgEl().textContent = "載入中…";
+    const sel = document.getElementById("char");
+    let opt = [...sel.options].find(o => o.value === "__import");
+    if (!opt) { opt = new Option("", "__import"); sel.add(opt); }
+    opt.text = `（匯入・只在本機）${stem(skelName)}`;
+    sel.value = "__import";
+    document.title = `${stem(skelName)}（匯入）· Spine 角色預覽`;
+    document.getElementById("zoom").hidden = true;
+    document.getElementById("export").hidden = true;
+    document.querySelectorAll("button[data-anim]").forEach(b => b.hidden = true);
+    document.querySelectorAll("button[data-imp]").forEach(b => b.remove());
+
+    new spine.SpinePlayer("player", {
+      ...(/\.json$/i.test(skelName) ? { jsonUrl: skelName } : { binaryUrl: skelName }),
+      atlasUrl: atlasName,
+      rawDataURIs: raw,
+      premultipliedAlpha: pma,
+      backgroundColor: "#24242cff",
+      showControls: false,
+      success: (player) => {
+        P = player;
+        const m = document.getElementById("msg"); if (m) m.remove();
+        const sd = player.skeleton.data;
+        const anims = sd.animations.map(a => a.name);
+        const loopBox = document.getElementById("imp-loop");
+        loopBox.checked = true;
+        document.getElementById("imp-opts").classList.add("show");
+        // 依匯入檔案的動畫產生按鈕
+        const bar = document.getElementById("imp-opts");
+        anims.forEach((n, i) => {
+          const b = document.createElement("button");
+          b.textContent = n; b.dataset.imp = n;
+          if (i === 0) b.classList.add("on");
+          b.onclick = () => {
+            document.querySelectorAll("button[data-imp]").forEach(x => x.classList.toggle("on", x === b));
+            P.animationState.setAnimation(0, n, loopBox.checked);
+          };
+          bar.before(b);
+        });
+        loopBox.onchange = () => { const e = P.animationState.getCurrent(0); if (e) e.loop = loopBox.checked; };
+        if (anims.length) player.animationState.setAnimation(0, anims[0], true);
+        // 多個 skin 時才出現選單
+        const skinSel = document.getElementById("imp-skin");
+        skinSel.innerHTML = "";
+        if (sd.skins.length > 1) {
+          sd.skins.forEach(sk => skinSel.add(new Option("skin：" + sk.name, sk.name)));
+          const cur = sd.defaultSkin && sd.skins.length ? (sd.skins.find(sk => sk.name !== "default") || sd.skins[0]) : sd.skins[0];
+          skinSel.value = cur.name; player.skeleton.setSkinByName(cur.name); player.skeleton.setSlotsToSetupPose();
+          skinSel.onchange = () => { player.skeleton.setSkinByName(skinSel.value); player.skeleton.setSlotsToSetupPose(); };
+          skinSel.hidden = false;
+        } else skinSel.hidden = true;
+        setupZoom(player);
+        document.getElementById("status").textContent =
+          `Spine ${sd.version || ver || "?"}｜${sd.bones.length} 骨頭・${sd.slots.length} 插槽・${sd.physicsConstraints.length} 物理・${anims.length} 動畫${pma ? "" : "・非 PMA"}`;
+      },
+      error: (player, m) => { msgEl().textContent = "匯入失敗：" + m; }
+    });
+  } catch (err) {
+    alert("匯入失敗：" + err.message);
+  }
+}
+
+(function setupImport() {
+  const input = document.getElementById("impfile");
+  document.getElementById("import").onclick = () => input.click();
+  input.onchange = () => { if (input.files.length) importSpine([...input.files]); input.value = ""; };
+  const stage = document.getElementById("stage");
+  let depth = 0;
+  window.addEventListener("dragenter", e => { if ([...e.dataTransfer.types].includes("Files")) { e.preventDefault(); depth++; stage.classList.add("dragging"); } });
+  window.addEventListener("dragleave", () => { if (--depth <= 0) { depth = 0; stage.classList.remove("dragging"); } });
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", async e => {
+    e.preventDefault(); depth = 0; stage.classList.remove("dragging");
+    const files = await readDrop(e.dataTransfer);
+    if (files.length) importSpine(files);
+  });
+})();
 
 start();
 </script>
