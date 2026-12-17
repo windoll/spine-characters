@@ -1,0 +1,15 @@
+{
+    "name":  "bunny_champagne",
+    "spine":  "4.2",
+    "animations":  [
+                       "idle1",
+                       "idle2",
+                       "touch"
+                   ],
+    "headViewport":  {
+                         "x":  -132.0,
+                         "y":  614.0,
+                         "width":  430.0,
+                         "height":  410.0
+                     }
+}

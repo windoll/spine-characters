@@ -1,5 +1,17 @@
 [
     {
+        "id":  "bunny_champagne_game",
+        "label":  "兔女郎",
+        "json":  "characters/bunny_champagne_game/bunny_champagne.json",
+        "atlas":  "characters/bunny_champagne_game/bunny_champagne.atlas.txt",
+        "headViewport":  {
+                             "x":  -132.0,
+                             "y":  614.0,
+                             "width":  430.0,
+                             "height":  410.0
+                         }
+    },
+    {
         "id":  "kitsune_tails_game",
         "label":  "九尾狐",
         "json":  "characters/kitsune_tails_game/kitsune.json",
