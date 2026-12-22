@@ -24,6 +24,18 @@
                          }
     },
     {
+        "id":  "nch006_01_newyear_game",
+        "label":  "新年燈籠",
+        "json":  "characters/nch006_01_newyear_game/nch006_01.json",
+        "atlas":  "characters/nch006_01_newyear_game/nch006_01.atlas.txt",
+        "headViewport":  {
+                             "x":  -125.0,
+                             "y":  10.0,
+                             "width":  240.0,
+                             "height":  225.0
+                         }
+    },
+    {
         "id":  "pink_twintail_game",
         "label":  "粉紅雙馬尾",
         "json":  "characters/pink_twintail_game/pink_twintail.json",

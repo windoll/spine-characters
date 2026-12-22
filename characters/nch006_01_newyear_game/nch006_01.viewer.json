@@ -1,0 +1,15 @@
+{
+    "name":  "nch006_01",
+    "spine":  "4.2",
+    "animations":  [
+                       "idle1",
+                       "idle2",
+                       "touch"
+                   ],
+    "headViewport":  {
+                         "x":  -125.0,
+                         "y":  10.0,
+                         "width":  240.0,
+                         "height":  225.0
+                     }
+}
